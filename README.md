@@ -159,6 +159,12 @@ mozzo --service-issues [ --host host.example.com ]
 ```
 
 > [!NOTE]
+> Mutating commands (`--ack`, `--set-downtime`, `--disable-alerts`, `--enable-alerts`) resolve
+> `--host` against the Nagios host list first: a short hostname matching exactly one host is
+> submitted as that host's canonical name, and an unknown or ambiguous hostname exits non-zero
+> without submitting anything.
+
+> [!NOTE]
 > Acknowledgements are sticky and persistent: they survive a Nagios restart and stay in the
 > acknowledgement history after the problem recovers (until removed manually), and an
 > acknowledgement notification is sent to the configured contacts.

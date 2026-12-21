@@ -5,6 +5,7 @@ import datetime
 import io
 import json
 import os
+import re
 import sys
 from urllib.parse import urlsplit
 
@@ -191,6 +192,7 @@ class MozzoNagiosClient:
         # Set the custom message or fallback to default
         self.message = message if message else "Action issued by Mozzo CLI"
         self.days = days
+        self._hostlist_cache = None
 
         # Configure session with timeout adapter for all HTTP/HTTPS requests
         self.session = requests.Session()
@@ -299,9 +301,20 @@ class MozzoNagiosClient:
                     "(also unpatched). See issue #70."
                 )
             else:
+                # Surface cmd.cgi's own error text (e.g. its authorization
+                # page for an unknown host) instead of guessing permissions.
+                err = re.search(
+                    r"<div[^>]*class=['\"]errorMessage['\"][^>]*>(.*?)</div>",
+                    response.text,
+                    re.IGNORECASE | re.DOTALL,
+                )
+                detail = ""
+                if err:
+                    stripped = re.sub(r"<[^>]+>", " ", err.group(1))
+                    detail = f" Nagios said: {' '.join(stripped.split())}"
                 print(
                     "⚠️ Command sent, but success message not found. "
-                    "Check permissions."
+                    f"Check permissions.{detail}"
                 )
         except requests.exceptions.RequestException as e:
             print(f"❌ HTTP Error submitting command: {e}")
@@ -436,6 +449,47 @@ class MozzoNagiosClient:
         target_lower = target_host.lower()
 
         return candidate_lower == target_lower or candidate_short == target_short
+
+    def _resolve_host(self, host):
+        """Resolve a hostname to the canonical hostname Nagios knows.
+
+        cmd.cgi and statusjson.cgi match hostnames exactly: a short name
+        posted to cmd.cgi is rejected as an authorization error and the
+        command never reaches Nagios. An exact match (case-insensitive)
+        passes through; a unique short-name match resolves to its FQDN.
+
+        Args:
+            host: Hostname from the CLI
+
+        Returns:
+            The canonical hostname, or exits with an error when the host
+            is unknown or a short name matches more than one host.
+        """
+        if self._hostlist_cache is None:
+            self._hostlist_cache = (
+                self._get_json({"query": "hostlist"})
+                .get("data", {})
+                .get("hostlist", {})
+            )
+        hosts = self._hostlist_cache
+        exact = next((h for h in hosts if h.lower() == host.lower()), None)
+        if exact:
+            return exact
+        if "." not in host:
+            matches = [h for h in hosts if self._matches_host(h, host)]
+            if len(matches) == 1:
+                return matches[0]
+            if len(matches) > 1:
+                print(
+                    f"❌ Host '{host}' is ambiguous; it matches: "
+                    f"{', '.join(sorted(matches))}"
+                )
+                sys.exit(1)
+        # A dotted name that missed the exact match stays an error: a
+        # short-name fallback could target a different host than named.
+        hint = "" if "." in host else " Use the full hostname."
+        print(f"❌ Host '{host}' not found in Nagios.{hint}")
+        sys.exit(1)
 
     def _build_ack_payload(self, host, service=None):
         """Build acknowledgement command payload.
@@ -661,16 +715,19 @@ class MozzoNagiosClient:
                     print(f"{'CRITICAL':<10} | {report_data['percent_critical']:.3f}%")
 
     def ack_service(self, host, service):
+        host = self._resolve_host(host)
         print(f"Acknowledging service '{service}' on host '{host}'...")
         payload = self._build_ack_payload(host, service=service)
         self._post_cmd(payload)
 
     def ack_host(self, host):
+        host = self._resolve_host(host)
         print(f"Acknowledging host '{host}'...")
         payload = self._build_ack_payload(host)
         self._post_cmd(payload)
 
     def ack_all_services(self, host):
+        host = self._resolve_host(host)
         print(f"Fetching all services for '{host}' to acknowledge...")
         services = (
             self._get_json({"query": "servicelist", "hostname": host})
@@ -735,6 +792,7 @@ class MozzoNagiosClient:
         return len(host_targets) + len(service_targets)
 
     def set_downtime_service(self, host, service):
+        host = self._resolve_host(host)
         duration_str = self._format_downtime_duration()
         print(
             f"Setting {duration_str} downtime for service "
@@ -744,12 +802,14 @@ class MozzoNagiosClient:
         self._post_cmd(payload)
 
     def set_downtime_host(self, host):
+        host = self._resolve_host(host)
         duration_str = self._format_downtime_duration()
         print(f"Setting {duration_str} downtime for host '{host}'...")
         payload = self._build_downtime_payload(host)
         self._post_cmd(payload)
 
     def set_downtime_all(self, host):
+        host = self._resolve_host(host)
         duration_str = self._format_downtime_duration()
         print(
             f"Setting {duration_str} downtime for host '{host}' "
@@ -760,6 +820,7 @@ class MozzoNagiosClient:
 
     def toggle_alerts(self, enable=True, host=None, service=None, all_services=False):
         if host:
+            host = self._resolve_host(host)
             if all_services:
                 cmd_typ = 28 if enable else 29
                 self._print_toggle_action(enable, f"all services on '{host}'")
