@@ -193,6 +193,8 @@ class MozzoNagiosClient:
         self.message = message if message else "Action issued by Mozzo CLI"
         self.days = days
         self._hostlist_cache = None
+        # Incremented only in _post_cmd; main() exits 1 when any commit failed.
+        self.failed_commands = 0
 
         # Configure session with timeout adapter for all HTTP/HTTPS requests
         self.session = requests.Session()
@@ -300,6 +302,7 @@ class MozzoNagiosClient:
                     "CVE; prefer a fixed release), or run <= 4.5.11 "
                     "(also unpatched). See issue #70."
                 )
+                self.failed_commands += 1
             else:
                 # Surface cmd.cgi's own error text (e.g. its authorization
                 # page for an unknown host) instead of guessing permissions.
@@ -316,8 +319,10 @@ class MozzoNagiosClient:
                     "⚠️ Command sent, but success message not found. "
                     f"Check permissions.{detail}"
                 )
+                self.failed_commands += 1
         except requests.exceptions.RequestException as e:
             print(f"❌ HTTP Error submitting command: {e}")
+            self.failed_commands += 1
 
     def _get_json(self, params):
         try:
@@ -1494,6 +1499,9 @@ def main():
         client.show_logs(log_days, full=args.full)
     else:
         parser.print_help()
+
+    if client.failed_commands:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -165,6 +165,11 @@ mozzo --service-issues [ --host host.example.com ]
 > without submitting anything.
 
 > [!NOTE]
+> A command that fails to commit (cmd.cgi rejection or connection error) exits non-zero.
+> Batch commands (`--ack --all`, `--ack --all-services`) still attempt every remaining
+> command first.
+
+> [!NOTE]
 > Acknowledgements are sticky and persistent: they survive a Nagios restart and stay in the
 > acknowledgement history after the problem recovers (until removed manually), and an
 > acknowledgement notification is sent to the configured contacts.
