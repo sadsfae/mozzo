@@ -17,6 +17,8 @@ class _StubClient:
 
         return _record
 
+    failed_commands = 0
+
     @property
     def report_days(self):
         return 365

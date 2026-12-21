@@ -5,6 +5,15 @@
 
 ### Bug Fixes
 
+- Exit non-zero when a Nagios command fails to commit
+
+`_post_cmd` printed a warning when cmd.cgi rejected a commit but the process still exited 0, so
+  scripts and CI could not detect that an ack, downtime, or notification toggle never reached
+  Nagios. Failed commits are now counted per client and `main()` exits 1 when any occurred; batch
+  commands (`--ack --all`, `--ack --all-services`) still attempt every remaining command.
+
+fixes: https://github.com/sadsfae/mozzo/issues/79
+
 - Resolve short hostnames for mutating commands
 
 `--ack`, `--set-downtime`, `--disable-alerts` and `--enable-alerts` posted the `--host` value
