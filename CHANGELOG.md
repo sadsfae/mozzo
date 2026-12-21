@@ -1,31 +1,44 @@
 # CHANGELOG
 
 
-## Unreleased
+## v0.13.1 (2026-12-21)
 
 ### Bug Fixes
 
 - Exit non-zero when a Nagios command fails to commit
+  ([`3a1304e`](https://github.com/sadsfae/mozzo/commit/3a1304eba9f4c7b573e47eb54cb6ac525eff3abb))
 
-`_post_cmd` printed a warning when cmd.cgi rejected a commit but the process still exited 0, so
-  scripts and CI could not detect that an ack, downtime, or notification toggle never reached
-  Nagios. Failed commits are now counted per client and `main()` exits 1 when any occurred; batch
-  commands (`--ack --all`, `--ack --all-services`) still attempt every remaining command.
+_post_cmd printed a warning when cmd.cgi rejected a commit (CSRF page, authorization error, generic
+  failure) or the POST raised, but the process exited 0, so scripts and CI could not detect that an
+  ack, downtime, or notification toggle never reached Nagios. Failed commits are now counted per
+  client and main() exits 1 when any occurred; batch commands (--ack --all, --ack --all-services)
+  still attempt every remaining command.
 
 fixes: https://github.com/sadsfae/mozzo/issues/79
 
 - Resolve short hostnames for mutating commands
+  ([`2f91c10`](https://github.com/sadsfae/mozzo/commit/2f91c102d60454be11f1f470439e23f19c6192b9))
 
-`--ack`, `--set-downtime`, `--disable-alerts` and `--enable-alerts` posted the `--host` value
-  verbatim to cmd.cgi, which only knows canonical FQDNs: a short hostname was rejected with an
-  authorization page and mozzo reported the generic permission warning while the command never
-  reached Nagios. Hostnames are now resolved against the statusjson host list first: an exact FQDN
-  passes through, a unique short-name match resolves to its FQDN, and unknown or ambiguous hosts
-  exit non-zero instead of submitting a command that cannot succeed. Failed cmd.cgi commits now
-  print the server's error message. A dotted hostname that does not match exactly is never
-  resolved to a different host.
+Ack, downtime, disable-alerts and enable-alerts commands posted the --host value verbatim to
+  cmd.cgi, which only knows canonical FQDNs: a short hostname was rejected with an authorization
+  page and mozzo reported the generic permission warning while the command never reached Nagios.
+  Resolve the host against the statusjson host list before submitting: an exact FQDN passes through,
+  a unique short-name match
+
+resolves to its FQDN, unknown or ambiguous hosts exit non-zero without submitting anything, and a
+  dotted name that missed the exact match is never short-matched to a different host. Failed cmd.cgi
+  commits now print the server's error message.
 
 fixes: https://github.com/sadsfae/mozzo/issues/77
+
+### Chores
+
+- Remove unused id-token permission
+  ([`b0cbbb3`](https://github.com/sadsfae/mozzo/commit/b0cbbb35901650d7c04fa691eabb0a34525d4191))
+
+The pypa publish step authenticates with the PyPI API token, not OIDC, so id-token: write is never
+  exercised. Removing the dead permission removes the only OIDC trust surface.
+
 
 ## v0.13.0 (2026-11-09)
 
