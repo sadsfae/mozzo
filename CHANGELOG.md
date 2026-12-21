@@ -1,6 +1,23 @@
 # CHANGELOG
 
 
+## Unreleased
+
+### Bug Fixes
+
+- Resolve short hostnames for mutating commands
+
+`--ack`, `--set-downtime`, `--disable-alerts` and `--enable-alerts` posted the `--host` value
+  verbatim to cmd.cgi, which only knows canonical FQDNs: a short hostname was rejected with an
+  authorization page and mozzo reported the generic permission warning while the command never
+  reached Nagios. Hostnames are now resolved against the statusjson host list first: an exact FQDN
+  passes through, a unique short-name match resolves to its FQDN, and unknown or ambiguous hosts
+  exit non-zero instead of submitting a command that cannot succeed. Failed cmd.cgi commits now
+  print the server's error message. A dotted hostname that does not match exactly is never
+  resolved to a different host.
+
+fixes: https://github.com/sadsfae/mozzo/issues/77
+
 ## v0.13.0 (2026-11-09)
 
 ### Bug Fixes
